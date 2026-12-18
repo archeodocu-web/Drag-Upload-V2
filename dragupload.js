@@ -7,6 +7,17 @@ const MODULE_ID = "dragupload";
 const DEFAULT_FOLDER = "dragupload/uploaded";
 const SUBFOLDERS = ["tokens", "tiles", "ambient", "journals"];
 
+// Foundry V13+ exposes the configured FilePicker implementation through this
+// namespace. Accessing the old global `FilePicker` triggers a deprecation
+// warning in V13/V14 and is scheduled for removal in V15.
+function getFilePickerAPI() {
+  const picker = globalThis.foundry?.applications?.apps?.FilePicker?.implementation;
+  if (!picker) {
+    throw new Error("Drag Upload: Foundry's FilePicker implementation is not available.");
+  }
+  return picker;
+}
+
 let boardElement = null;
 let dropListener = null;
 let dragoverListener = null;
@@ -51,13 +62,14 @@ function registerSettings() {
     default: DEFAULT_FOLDER
   });
 
+  const firstS3Bucket = getFilePickerAPI().S3_BUCKETS?.[0] ?? "";
   game.settings.register(MODULE_ID, "fileUploadBucket", {
     name: "S3 bucket",
     hint: "Required only when the S3 destination is selected.",
     scope: "world",
     config: true,
     type: String,
-    default: FilePicker.S3_BUCKETS?.[0] ?? ""
+    default: firstS3Bucket
   });
 }
 
@@ -66,7 +78,7 @@ function getUploadSource() {
 }
 
 function getUploadBucket() {
-  return game.settings.get(MODULE_ID, "fileUploadBucket") || FilePicker.S3_BUCKETS?.[0] || "";
+  return game.settings.get(MODULE_ID, "fileUploadBucket") || getFilePickerAPI().S3_BUCKETS?.[0] || "";
 }
 
 function getUploadRoot() {
@@ -105,19 +117,20 @@ async function prepareUploadFolders() {
 }
 
 async function ensureDirectory(source, path) {
+  const filePicker = getFilePickerAPI();
   const options = filePickerOptions();
   try {
-    const listing = await FilePicker.browse(source, path, options);
+    const listing = await filePicker.browse(source, path, options);
     if (String(listing?.dir || "").includes(path)) return;
   } catch (_error) {
     // The directory may not exist yet. Try to create it below.
   }
   try {
-    await FilePicker.createDirectory(source, path, options);
+    await filePicker.createDirectory(source, path, options);
   } catch (error) {
     // A folder may have been created by another user between browse and create.
     try {
-      const listing = await FilePicker.browse(source, path, options);
+      const listing = await filePicker.browse(source, path, options);
       if (String(listing?.dir || "").includes(path)) return;
     } catch (_retryError) {
       throw error;
@@ -290,7 +303,7 @@ async function uploadFile(file, destination) {
   await ensureDirectory(source, `${root}/${destination}`);
 
   const uploadBody = source === "s3" && getUploadBucket() ? { bucket: getUploadBucket() } : {};
-  const response = await FilePicker.upload(source, `${root}/${destination}`, file, uploadBody, { notify: false });
+  const response = await getFilePickerAPI().upload(source, `${root}/${destination}`, file, uploadBody, { notify: false });
   const path = response?.path || response?.url;
   if (!path) throw new Error("The file upload did not return a usable file path.");
   return { ...response, path };

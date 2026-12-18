@@ -3,7 +3,7 @@
   "name": "dragupload",
   "title": "Drag Upload — Foundry VTT 14",
   "description": "Drop an image or video onto any canvas layer and choose whether to create a Tile, NPC, or Actor. Audio files become Ambient Sounds.",
-  "version": "3.0.0-v14.2",
+  "version": "3.0.0-v14.3",
   "compatibility": {
     "minimum": "14",
     "verified": "14.370"
